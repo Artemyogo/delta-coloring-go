@@ -1,0 +1,782 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme{Madrid}
+\setbeamertemplate{navigation symbols}{}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usepackage{listings}
+\lstdefinelanguage{Go}{
+  morekeywords={break,case,chan,const,continue,default,defer,else,for,func,go,if,
+                import,interface,map,package,range,return,select,struct,switch,type,var},
+  sensitive=true, morecomment=[l]{//}, morestring=[b]",
+}
+\lstset{
+  language=Go,
+  basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\color{blue!70!black}\bfseries,
+  commentstyle=\color{green!35!black},
+  stringstyle=\color{red!60!black},
+  showstringspaces=false, columns=fullflexible, keepspaces=true,
+  aboveskip=1pt, belowskip=1pt, xleftmargin=1mm,
+}
+\lstdefinestyle{out}{language={},basicstyle=\ttfamily\fontsize{7pt}{8.4pt}\selectfont,
+  keywordstyle={},commentstyle={},stringstyle={},
+  escapeinside={(*@}{@*)}}
+\usepackage{array}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing}
+\pgfdeclarelayer{bg}\pgfsetlayers{bg,main}
+
+\newcommand{\D}{\Delta}
+\newcommand{\La}{\Lambda}
+\newcommand{\ilog}[1]{\log^{(#1)}}
+\newcommand{\lstar}{\log^{*}}
+\newcommand{\cl}[1]{\left\lceil #1 \right\rceil}
+\newcommand{\fl}[1]{\left\lfloor #1 \right\rfloor}
+\newcommand{\DC}{\textsc{Delta-Color}}
+\newcommand{\DefC}{\textsc{Defective-Color}}
+\newcommand{\KW}{\textsc{KW}}
+
+% ---------- pseudocode helper: line number ----------
+\newcommand{\lno}[1]{\makebox[4.5mm][r]{\scriptsize\color{black!55}#1:}}
+
+% ---------- node styles ----------
+\tikzset{
+  pv/.style={circle,draw,fill=white,inner sep=0pt,minimum size=4.7mm,font=\scriptsize},
+  up/.style={draw=red!80!black,very thick},
+  ob/.style={fill=gray!28},
+  ka/.style={fill=blue!18},
+  kb/.style={fill=green!25},
+  kc/.style={fill=orange!35},
+  kd/.style={fill=red!18},
+  no/.style={},
+}
+
+\title[$(\Delta+1)$-coloring in linear (in $\Delta$) time]{Distributed $(\Delta+1)$-coloring in linear (in $\Delta$) time}
+\subtitle{Barenboim, Elkin \qquad (STOC 2009, arXiv:0812.1379) \\[2pt] Section 4: $(\Delta+1)$-Coloring}
+\author[A. Ogolikhin]{A. Ogolikhin}
+\institute[]{}
+\date[]{}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Problem statement and scope}
+\begin{itemize}
+  \item \textbf{Vertex coloring.} Graph $G=(V,E)$, $n$ vertices, maximum degree $\D$.
+        Adjacent vertices must get \alert{different} colors; at most $\D+1$ colors.
+  \item \textbf{Model.} Synchronous message passing. Distinct ids; $n$ and $\D$ are known; no failures.
+  \item \textbf{Cost.} The number of \textbf{rounds}.
+  \item \textbf{Scope.} Section 4 of the paper.
+\end{itemize}
+\vfill
+\begin{block}{Objective}
+A legal $(\D+1)$-coloring in $O(\D) + \tfrac12\lstar n$ rounds, deterministically.
+Best before: $O(\D\log\D + \lstar n)$.
+\end{block}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Background: what was known}
+\begin{center}
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabular}{lll}
+\hline
+Result & Colors & Rounds \\
+\hline
+Linial 1987 & $O(\D^2)$ & $\lstar n + O(1)$ \\
+Szegedy, Vishwanathan 1993 (SV) & $O(\D^2)$ & $\tfrac12\lstar n + O(1)$ \\
+Kuhn, Wattenhofer 2006 (KW) & $\D+1$ & $O(\D\log\D + \lstar n)$ \\
+\textbf{Barenboim, Elkin 2009} & $\D+1$ & $O(\D) + \tfrac12\lstar n$ \\
+\hline
+\end{tabular}
+\end{center}
+\vfill
+\begin{itemize}
+  \item \textbf{Lower bound} (Linial): $\tfrac12\lstar n - O(1)$ rounds.
+  \item \textbf{Barrier} (SV): \emph{locally iterative} algorithms are unlikely to beat $\Omega(\D\log\D)$.
+  \item This algorithm is the first that is linear in $\D$. It is not locally iterative.
+\end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Notation: iterated logarithm and defective coloring}
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\textbf{Iterated logarithm} (base 2)
+\[
+  \ilog{0} x = x, \qquad \ilog{i+1} x = \log\bigl(\ilog{i} x\bigr),
+\]
+\[
+  \lstar x = \min\{\, i : \ilog{i} x \le 2 \,\}.
+\]
+\centering
+$\D = 65536$: \ $16,\ 4,\ 2$, \ so $\lstar\D = 3$.
+\vspace{10pt}
+\begin{block}{Key fact}
+Every color class of an $m$-defective coloring induces a subgraph of maximum degree $\le m$.
+\end{block}
+\end{column}
+\begin{column}{0.5\textwidth}
+\textbf{$m$-defective $p$-coloring}
+
+$p$ colors; every vertex has at most $m$ neighbors of its own color. \ ($m = 0$: legal.)
+\vspace{8pt}
+
+\centering
+\begin{tikzpicture}[scale=0.9]
+  \node[pv,ka] (a) at (0,1.3) {1};
+  \node[pv,ka] (b) at (1.6,1.3) {1};
+  \node[pv,kc] (c) at (1.6,0) {2};
+  \node[pv,kc] (d) at (0,0) {2};
+  \begin{pgfonlayer}{bg}
+    \draw[black!60] (a)--(c) (b)--(d) (a)--(d) (b)--(c);
+    \draw[red!80!black,very thick] (a)--(b) (c)--(d);
+  \end{pgfonlayer}
+\end{tikzpicture}
+
+\small $K_4$: a \alert{1-defective 2-coloring}.
+\end{column}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{The tools}
+\begin{center}
+\renewcommand{\arraystretch}{1.5}
+\footnotesize
+\begin{tabular}{p{0.3\textwidth}p{0.6\textwidth}}
+\hline
+Tool & Result \\
+\hline
+Linial / SV \newline (initial coloring)
+  & $O(\D^2)$ colors in $\lstar n + O(1)$, resp.\ $\tfrac12\lstar n + O(1)$ rounds \\
+\KW{} iterative procedure \newline ($m$ colors $\to \D+1$)
+  & $O\bigl(\D\cdot\log\frac{m}{\D}\bigr)$ rounds \\
+\DefC$(p,q)$, $p^2<q$
+  & $O\bigl(\frac{\log\D}{\log(q/p^2)}\cdot\frac{\D}{p}\bigr)$-defective $p^2$-coloring
+    in $O\bigl(q\cdot\frac{\log\D}{\log(q/p^2)}\bigr)$ rounds \\
+\hline
+\end{tabular}
+\end{center}
+\vfill
+$I$: the number of iterations of \DefC; with $q = \D^{\varepsilon}\cdot p^2$ it is a constant.
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Idea: divide, color, merge}
+\centering
+\begin{tikzpicture}[>=Stealth, node distance=1.45cm, every node/.style={font=\footnotesize},
+  bx/.style={draw,rounded corners,fill=blue!8,align=center,minimum height=14mm,text width=25mm},
+  ar/.style={->,thick}]
+  \node[bx] (g) {graph $G$\\ degree $\le\D$\\ legal $c\D^2$-coloring};
+  \node[bx,right=of g] (s) {$p^2$ classes,\\ each of degree $\le d$};
+  \node[bx,right=of s] (c) {class: $d+1$ colors\\ union: $p^2(d+1)$ colors};
+  \node[bx,right=of c,fill=red!10] (m) {legal\\ $(\D+1)$-coloring};
+  \draw[ar] (g) -- node[above] {\textbf{divide}} (s);
+  \draw[ar] (s) -- node[above] {\textbf{color}} (c);
+  \draw[ar] (c) -- node[above] {\textbf{merge}} (m);
+\end{tikzpicture}
+\vspace{10pt}
+\begin{itemize}
+  \item \textbf{Divide.} \DefC$(p,q)$: $p^2$ classes of degree $\le d = I\cdot\fl{\D/p}$.
+  \item \textbf{Color.} Every class with $d+1$ colors of its own, all classes in parallel.
+  \item \textbf{Merge.} \KW{} procedure on the union:
+        $O(\D\log p)$ rounds instead of $O(\D\log\D)$.
+\end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Algorithm J: one split with $p = \log\D$}
+$p = \log\D$, \ $q = \D^{\varepsilon}$, \ $0<\varepsilon<1$; \quad $d = I\cdot\fl{\D/\log\D}$.
+\begin{center}
+\renewcommand{\arraystretch}{1.5}
+\footnotesize
+\begin{tabular}{p{0.04\textwidth}>{\raggedright\arraybackslash}p{0.55\textwidth}p{0.3\textwidth}}
+\hline
+ & Step & Rounds \\
+\hline
+1 & \DefC$(p,q)$: $\log^2\D$ classes of degree $\le d$
+  & $O(\D^{\varepsilon}) + \tfrac12\lstar n$ \\
+2 & \KW{} algorithm in every class, in parallel
+  & $O(\D + \lstar n)$ \\
+3 & \KW{} procedure on the union of $\log^2\D\cdot(d+1)$ colors
+  & $O(\D\log\log\D)$ \\
+\hline
+\end{tabular}
+\end{center}
+\vfill
+\begin{block}{Corollary 4.1}
+A $(\D+1)$-coloring in $O(\D\log\log\D + \lstar n)$ rounds.
+\end{block}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Bootstrapping: feed the algorithm to itself}
+$A_k$ runs in $T_k(\D) = O(\D\cdot\ilog{k}\D) + \tfrac{k}{2}\lstar n$ rounds. \quad $A_1 = $ \KW, \ $A_2 = $ J.
+\vspace{6pt}
+
+\textbf{Building $A_{k+1}$:}
+\begin{enumerate}
+  \item \textbf{Divide} with $p = \ilog{k}\D$: \ $d = I\cdot\lfloor\D/\ilog{k}\D\rfloor$.
+  \item \textbf{Color} every class with $A_k$: \ $T_k(d) = O(d\cdot\ilog{k} d) + \tfrac{k}{2}\lstar n
+        = O(\D) + \tfrac{k}{2}\lstar n$.
+  \item \textbf{Merge} with the \KW{} procedure.
+\end{enumerate}
+\[
+  T_{k+1}(\D) \;=\; \underbrace{O(\D^{\varepsilon}) + \tfrac12\lstar n}_{\text{divide}}
+               \;+\; \underbrace{T_k(d)}_{\text{color}}
+               \;+\; \underbrace{O(\D\cdot\ilog{k+1}\D)}_{\text{merge}}
+\]
+\vfill
+\begin{block}{Theorem 4.2}
+For every constant $k$: a $(\D+1)$-coloring in $O(\D\cdot\ilog{k}\D + \lstar n)$ rounds.
+\end{block}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Why not simply take $k = \lstar\D$?}
+Then $\ilog{k}\D \le 2$. But $k$ is no longer a constant, and two things break.
+\vspace{8pt}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{1. The $\lstar n$ term multiplies}
+Every level calls SV: \ $\tfrac{k}{2}\lstar n = \tfrac12\,\lstar\D\cdot\lstar n$.
+\end{block}
+\textbf{Fix.} Call SV once. Afterwards a subgraph gets its coloring in a
+\alert{single round} (Theorem 4.3).
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{2. The hidden constants add up}
+$k$ levels, $O(\D)$ each: \ $O(\D\cdot\lstar\D)$.
+\end{block}
+\textbf{Fix.} Count exactly: the costs form a \alert{geometric series} (Lemma 4.5).
+\end{column}
+\end{columns}
+\vfill
+\centering Both fixes together: Procedure \DC.
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Fix 1: recoloring a subgraph in one round}
+\begin{block}{Theorem 4.3 (Erd\H{o}s, Frankl, F\"uredi; Linial)}
+For every positive integer $A$ there is a collection $\mathcal{T}$ of $\Theta(A^3)$ subsets of
+$\{1,\dots,c\cdot A^2\}$ such that no set of $\mathcal{T}$ is covered by the union of $A$ others.
+\end{block}
+\vspace{4pt}
+\textbf{Use.} $G'$ has maximum degree $\le A$ and a legal coloring $\lambda$.
+\begin{enumerate}
+  \item Every color of $\lambda$ gets its own set of $\mathcal{T}$. \hfill (no communication)
+  \item Every vertex sends its color to its neighbors. \hfill (\alert{one round})
+  \item A vertex takes an element of its set that is in none of its neighbors' sets.
+\end{enumerate}
+Result: a legal coloring of $G'$ with $c\cdot A^2$ colors.
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Invariants of \DC$(G, \La, i, \psi)$}
+First call: \DC$(G, \D, \lstar\D, \lambda)$, with $\lambda$ the $c\D^2$-coloring of the single SV call.
+\vspace{4pt}
+\begin{enumerate}
+  \item[(I1)] \textbf{Input.} $\D(G) \le \La$; \ $\psi$ is a legal coloring of $G$.
+  \item[(I2)] \textbf{After the split.} $\varphi$ has colors $1..k^2$; a vertex has $\le d$
+              neighbors in its class $V_j$. \hfill (Thm 3.5)
+  \item[(I3)] \textbf{After the recoloring.} $\varphi_j$ is a legal $O(d^2)$-coloring of $G(V_j)$.
+              \hfill (Thm 4.3)
+  \item[(I4)] \textbf{After the recursion.} $\varphi'_j$ is a legal coloring of $G(V_j)$ with colors
+              $1..d+1$. \hfill (I1 for the call)
+  \item[(I5)] \textbf{After the shift.} $\psi$ is a legal coloring of $G$ with colors $1..k^2(d+1)$.
+  \item[(I6)] \textbf{Output.} A legal coloring of $G$ with colors $1..\La+1$. \hfill (\KW)
+\end{enumerate}
+\vfill
+\begin{block}{Fixed schedule}
+All parameters follow from $n$ and $\D$, so every vertex knows in which round each step starts.
+No synchronization messages.
+\end{block}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Algorithm 2: Procedure \DC$(G, \La, i, \psi)$}
+\small
+\begin{tabbing}
+\hspace{7mm}\=\hspace{5mm}\=\hspace{5mm}\=\hspace{5mm}\=\kill
+\lno{1}\>\textbf{if} $i = 1$ \textbf{then}\\
+\lno{2}\>\>compute a $(\La+1)$-coloring of $G$ from $\psi$ using the \KW{} iterative procedure\\
+\lno{3}\>\textbf{else}\\
+\lno{4}\>\>$k := \fl{\ilog{i-1}\La}$\\
+\lno{5}\>\>$d := \fl{\La/k}$\\
+\lno{6}\>\>$\varphi :=$ Procedure \DefC$(p := k,\ q := \fl{\La^{\varepsilon}})$\\
+\lno{7}\>\>let $V_j$, $j = 1, 2, \dots, k^2$, denote the set of vertices such that $\varphi(v) = j$\\
+\lno{8}\>\>\textbf{for} $j = 1, 2, \dots, k^2$, in parallel \textbf{do}\\
+\lno{9}\>\>\>$\varphi_j :=$ compute $O(d^2)$-coloring of $G(V_j)$ using Theorem 4.3\\
+\lno{10}\>\>\>$\varphi'_j :=$ invoke Procedure \DC$(G(V_j),\, d,\, i-1,\, \varphi_j)$ recursively\\
+\lno{11}\>\>\>\textbf{for each} $v \in G(V_j)$, in parallel \textbf{do}\\
+\lno{12}\>\>\>\>$\psi(v) := \varphi'_j(v) + (d+1)(j-1)$\\
+\lno{13}\>\>\>\textbf{end for}\\
+\lno{14}\>\>\textbf{end for}\\
+\lno{15}\>\>compute a $(\La+1)$-coloring of $G$ from $\psi$ using the \KW{} iterative procedure\\
+\lno{16}\>\textbf{end if}
+\end{tabbing}
+\vspace{-4pt}
+\footnotesize
+\textcolor{blue!70!black}{\textbf{4--7}} divide \quad
+\textcolor{blue!70!black}{\textbf{8--14}} color \quad
+\textcolor{blue!70!black}{\textbf{15}} merge \qquad
+Line 6 starts from the coloring $\psi$ it is given; it does not call SV again.
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Notes on the pseudocode as printed}
+\begin{itemize}
+  \item \textbf{Line 5,} $d := \fl{\La/k}$. \ Theorem 3.5 only guarantees a class degree of
+        $I\cdot\fl{\La/k} = O(\La/k)$.\\
+        Passing $d = I\cdot\fl{\La/k}$ to the recursion is safe; the asymptotics do not change.
+  \vspace{6pt}
+  \item \textbf{Line 6,} $q := \fl{\La^{\varepsilon}}$. \ \DefC{} needs $p^2 < q$, which fails for small $\La$.\\
+        Example: $\La = 64$, $\varepsilon = \tfrac12$ gives $q = 8$, but $k^2 = 36$.\\
+        Section 3.2 suggests $q = \La^{\varepsilon}\cdot p^2$, which always works.
+  \vspace{6pt}
+  \item \textbf{Lines 2 and 15.} The paper uses the \KW{} iterative procedure as a black box.
+        The next slide writes it out.
+\end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{The base case: the \KW{} iterative procedure}
+Input: a legal coloring $\psi$ with colors $1..m$. \quad Output: a legal coloring with colors $1..\D+1$.
+\vspace{2pt}
+\small
+\begin{tabbing}
+\hspace{7mm}\=\hspace{5mm}\=\hspace{5mm}\=\hspace{5mm}\=\kill
+\lno{1}\>\textbf{while} $m > \D+1$ \textbf{do} \hfill\\
+\lno{2}\>\>cut the palette into blocks of $2(\D+1)$ consecutive colors\\
+\lno{3}\>\>\textbf{for} $r = 1, 2, \dots, \D+1$ \textbf{do}\\
+\lno{4}\>\>\>\textbf{if} $\psi(v)$ is the $r$-th color of the upper half of its block \textbf{then}\\
+\lno{5}\>\>\>\>$\psi(v) :=$ a color of the lower half of the block that no neighbor of $v$ has\\
+\lno{6}\>\>\>send $\psi(v)$ to all neighbors\\
+\lno{7}\>\>\textbf{end for}\\
+\lno{8}\>\>renumber: the lower halves become the new palette; \ $m := \cl{\frac{m}{2(\D+1)}}\cdot(\D+1)$\\
+\lno{9}\>\textbf{end while}
+\end{tabbing}
+\normalsize
+\vfill
+\begin{itemize}
+  \item One pass of the loop (a \emph{phase}) is $\D+1$ rounds and halves the palette.
+  \item Rounds: \ $O\bigl(\D\cdot\log\frac{m}{\D}\bigr)$, \ written out \ exactly $(\D+1)\cdot\cl{\log\frac{m}{\D+1}}$.
+\end{itemize}
+\footnotesize The paper cites the procedure from Kuhn and Wattenhofer; the pseudocode above is the algorithm
+for one vertex $v$.
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Architecture of the Go code}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\centering
+\begin{tikzpicture}[>=Stealth, every node/.style={font=\footnotesize}]
+  \node[draw,rounded corners,fill=red!10,minimum width=46mm,align=center] (m) at (0,2.6)
+       {\textbf{main}: builds the graph,\\ starts the rounds};
+  \foreach \i/\x/\y in {1/-1.7/0.6,2/0/0.9,3/1.7/0.6,4/-0.85/-0.6,5/0.85/-0.6}{
+    \node[circle,draw,fill=blue!12,minimum size=7mm] (v\i) at (\x,\y) {$v_\i$};
+  }
+  \foreach \a/\b in {1/2,2/3,1/4,4/5,3/5,2/5}{
+    \draw[<->,thick,black!60] (v\a)--(v\b);
+  }
+  \foreach \i in {1,2,3}{ \draw[->,dashed,red!70!black] (m) -- (v\i); }
+  \node[font=\scriptsize,text width=46mm,align=center] at (0,-1.45)
+       {node $=$ goroutine; \ edge $=$ two channels, buffer 1\\ dashed: \texttt{tick} (round $r$) and \texttt{done}};
+\end{tikzpicture}
+\end{column}
+\begin{column}{0.48\textwidth}
+\small
+\begin{itemize}
+  \item \textbf{One vertex = one goroutine} with its own \texttt{State}.
+  \item \textbf{One channel per directed edge}, buffer 1: one message per round.
+  \item \textbf{Synchronous rounds.} \texttt{main} sends \texttt{tick} to every node and waits for all \texttt{done}.
+  \item \textbf{Code of one round:} load state, send, read all messages, compute, save state.
+  \item \textbf{Fixed schedule.} Every node builds the same list of steps from $n$ and $\D$ (Algorithm 2).
+  \item \textbf{Log:} ``round $r$ started'', ``$X$ sent $M$ to $Y$''; summary of rounds and messages. Global \texttt{Delay} between rounds.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Go: state, messages, one goroutine per vertex}
+\begin{columns}[T]
+\begin{column}{0.47\textwidth}
+\begin{lstlisting}
+type Msg struct {
+   From      int
+   Path      []int // classes on all levels
+   Color     int
+   Def       int   // Defective-Color
+   Low, High int   // Refine choices
+}
+
+type State struct {
+   ID, Color, Def int
+   Low, High      int
+   Path           []int
+   Step, T        int // place in schedule
+}
+
+type Node struct {
+   state State
+   in    map[int]chan Msg
+   out   map[int]chan Msg
+   tick  chan int
+   done  chan int
+}
+\end{lstlisting}
+\end{column}
+\begin{column}{0.51\textwidth}
+\begin{lstlisting}
+func (v *Node) run(sched []Step,
+   wg *sync.WaitGroup) {
+   defer wg.Done()
+   for r := range v.tick {
+      v.done <- v.round(r, sched)
+   }
+}
+
+func Run(nodes []*Node, sched []Step) (
+   rounds, msgs int) {
+   // ... go v.run(sched, &wg) for every node
+   rounds = TotalRounds(sched)
+   for r := 1; r <= rounds; r++ {
+      logf("round %d started", r)
+      for _, v := range nodes {
+         v.tick <- r
+      }
+      for range nodes {
+         msgs += <-done
+      }
+      time.Sleep(Delay)
+   }
+   return rounds, msgs
+}
+\end{lstlisting}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Go: the code of one round}
+\begin{columns}[T]
+\begin{column}{0.6\textwidth}
+\begin{lstlisting}
+func (v *Node) round(r int, sched []Step) int {
+   s := v.state // load state
+   for sched[s.Step].Rounds() == 0 {
+      s = sched[s.Step].Compute(s, nil, 0)
+      s.Step++
+   }
+   m := s.message()
+   for u, ch := range v.out { // send
+      ch <- m
+      logf("%d sent %v to %d", s.ID, m, u)
+   }
+   var inbox []Msg
+   for _, ch := range v.in { // read all
+      if msg := <-ch; slices.Equal(msg.Path, s.Path) {
+         inbox = append(inbox, msg)
+      }
+   }
+   s.T++
+   s = sched[s.Step].Compute(s, inbox, s.T)
+   if s.T == sched[s.Step].Rounds() {
+      s.Step, s.T = s.Step+1, 0
+   }
+   v.state = s // save state
+   return len(v.out)
+}
+\end{lstlisting}
+\end{column}
+\begin{column}{0.38\textwidth}
+\small
+\begin{itemize}
+  \item Every node sends to every neighbor in every round.
+  \item \texttt{Path} = the classes of the vertex on all levels. A message with another \texttt{Path} comes
+        from another subgraph and is dropped: this is $G(V_j)$.
+  \item The step decides what to compute; steps with 0 rounds (push or pop a class, shift) are local.
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Go: Algorithm 2 as a schedule, and one step}
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{lstlisting}
+type Step interface {
+   Rounds() int
+   Compute(s State, in []Msg, t int) State
+   fmt.Stringer // name, for the log
+}
+
+func schedule(lam, depth, m int,
+   eps float64) (s []Step) {
+   if depth <= 1 {
+      return kwSteps(lam, m)
+   }
+   p, q, _, d, ok := splitParams(lam, depth, m, eps)
+   if !ok {
+      return schedule(lam, depth-1, m, eps)
+   }
+   s = append(s, defectiveSteps(m, p, q)...)
+   s = append(s, PushClass{}, Recolor{m, d})
+   s = append(s, schedule(d, depth-1,
+      recolorPalette(m, d), eps)...)
+   s = append(s, Shift{d})
+   return append(s, kwSteps(lam, p*p*(d+1))...)
+}
+\end{lstlisting}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{lstlisting}
+func (k KWPhase) Compute(s State, in []Msg,
+   t int) State {
+   half := k.Lambda + 1
+   b, c := (s.Color-1)/(2*half), (s.Color-1)%(2*half)+1
+   if c == half+t { // my turn to move
+      used := make([]bool, half+2)
+      for _, m := range in {
+         mb, mc := (m.Color-1)/(2*half),
+            (m.Color-1)%(2*half)+1
+         if mb == b && mc <= half {
+            used[mc] = true
+         }
+      }
+      c = 1
+      for used[c] {
+         c++
+      }
+   }
+   if t == half { // end of phase: renumber
+      s.Color = b*half + c
+   } else {
+      s.Color = b*2*half + c
+   }
+   return s
+}
+\end{lstlisting}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Example run: \texttt{go run .} \ ($n = 100$, $\D = 8$)}
+\begin{columns}[T]
+\begin{column}{0.58\textwidth}
+\begin{lstlisting}[style=out]
+graph: random graph (seed 1), n = 100, (*@$\Delta$@*) = 8
+initial coloring (Linial): 100 colors in 0 rounds
+
+Delta-Color, depth 2:  128 rounds, largest color 8 of 9 allowed, legal
+
+Delta-Color, level by level:
+  depth 2: 1 subgraph(s) of degree (*@$\le$@*) 8, palette 100
+           split:  p = 3, q = 27, 2 iterations (*@$\to$@*) 9 classes, 75 rounds
+           degree of a class: bound 4, largest seen 2
+           merge:  45 colors (*@$\to$@*) 9, 27 rounds
+  depth 1: 9 subgraph(s) of degree (*@$\le$@*) 4, palette 100
+           base case: 25 rounds
+\end{lstlisting}
+\end{column}
+\begin{column}{0.4\textwidth}
+\small
+\begin{itemize}
+  \item Two levels of recursion: one split at depth 2, the base case at depth 1.
+  \item \textbf{Divide:} $p = 3$, so $p^2 = 9$ classes of degree $\le d = 4$, half of $\D$.
+  \item \textbf{Color:} all 9 classes in parallel, $d+1 = 5$ colors each.
+  \item \textbf{Merge:} $9 \cdot 5 = 45$ colors $\to \D+1 = 9$.
+\end{itemize}
+\begin{block}{Rounds}
+$75 + 1 + 25 + 27 = 128$\\
+\footnotesize divide $+$ recolor $+$ base case $+$ merge
+\end{block}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}[fragile]{Example run: colors of vertices 0..24 after each step}
+\begin{lstlisting}[style=out]
+1. input (*@$\psi$@*) (initial coloring)
+    0..24    1   2   3   4   5   6   7   8   9  10  11  12  13  14  15  16  17  18  19  20  21  22  23  24  25
+
+2. divide: (*@$\varphi$@*) = class of each vertex (Defective-Color, p = 3)
+    0..24    6   6   2   6   8   1   1   2   4   1   5   1   1   9   5   5   5   4   7   7   4   7   7   8   4
+
+3. shift: (*@$\varphi$@*)'_j(v) + (d+1)(j-1), class j gets colors (j-1)(*@$\cdot$@*)5+1 .. j(*@$\cdot$@*)5
+    0..24   26  27   8  29  40   1   1   6  16   1  21   1   1  41  21  21  21  16  31  31  16  31  31  36  16
+
+4. merge: reduce to (*@$\Delta$@*)+1 colors (output)
+    0..24    5   3   8   3   5   1   1   6   3   1   4   1   1   5   2   2   4   2   3   3   1   3   1   4   3
+\end{lstlisting}
+\vfill
+\small
+\begin{itemize}
+  \item \textbf{Shift:} vertex 0 is in class 6 and got color 1 inside it: $1 + 5\cdot(6-1) = 26$.
+        Different classes use disjoint ranges, so the union is legal (45 colors).
+  \item \textbf{Merge:} the output uses colors $1..8 \le \D+1 = 9$; the program checks it is legal.
+\end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Correctness (Theorem 4.4)}
+\begin{block}{Theorem 4.4}
+Invoked on $G$ with a legal $O(\D^2)$-coloring $\lambda$, an integer $i > 0$ and the maximum degree $\D$,
+Procedure \DC{} computes a legal $(\D+1)$-coloring of $G$.
+\end{block}
+\textbf{Proof} by induction on $i$. \ Base $i = 1$: the \KW{} procedure.
+\ Step: (I2)--(I4) hold; show (I5).
+\vspace{4pt}
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\begin{block}{Neighbors $u, v$ in the same class $V_j$}
+$\varphi'_j(u) \ne \varphi'_j(v)$ by induction; both get the same shift $(d+1)(j-1)$.
+\end{block}
+\end{column}
+\begin{column}{0.48\textwidth}
+\begin{block}{Neighbors $v \in V_j$, $u \in V_\ell$, $j > \ell$}
+$\psi(v) - \psi(u) \ge (d+1) + \varphi'_j(v) - \varphi'_\ell(u) \ge (d+1) + 1 - (d+1) = 1$.
+\end{block}
+\end{column}
+\end{columns}
+\vspace{4pt}
+So $\psi$ is legal with $k^2(d+1)$ colors, and line 15 reduces it to $\La+1$. \hfill$\square$
+\vfill
+\small
+\textbf{\KW{} phase.} The movers of one round share a color, so no two are adjacent.
+Each has $\le\D$ neighbors and $\D+1$ candidate colors: one is free.
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Complexity: the recurrence}
+$\tau(i, \D)$: rounds of \DC{} with depth $i$; \quad $k = \fl{\ilog{i-1}\D}$, \ $d = \fl{\D/k}$.
+\[
+  \tau(i,\D) \;=\; \underbrace{\tau_{RC}}_{\text{\DefC}} \;+\; \underbrace{1}_{\text{Thm 4.3}}
+             \;+\; \underbrace{\tau(i-1,\, d)}_{\text{recursion}} \;+\; \underbrace{\tau_{KW}}_{\text{merge}},
+  \qquad
+  \tau(1,\D) = (\D+1)\cl{\log\frac{c\D^2}{\D+1}} .
+\]
+\begin{itemize}
+  \item $\tau_{RC} \le c\cdot\D^{\varepsilon}$ \ (Theorem 3.6).
+  \item The merge starts from $k^2(d+1) \le k\D + k^2$ colors:
+        \vspace{-4pt}
+        \[
+          \tau_{KW} = (\D+1)\cl{\log\frac{k^2(d+1)}{\D+1}} \;\le\; (\D+1)\cl{\log(k+1)}
+                    \;\le\; 2(\D+1)\cdot\ilog{i}\D .
+        \]
+  \item \textbf{Geometric.} One level down the degree shrinks by $k$ and the new $\log$ factor is at most
+        $k$: a merge costs at most twice the degree of the level above.
+\end{itemize}
+\vfill
+\centering
+\begin{tikzpicture}[every node/.style={font=\footnotesize}]
+  \foreach \w/\y/\t in {4.0/0/{merge of the top level: $\le 4\D$},2.0/-0.36/{1 level down: $\le 2\D$},1.0/-0.72/{2 levels down: $< \D$},0.5/-1.08/{3 levels down: $< \D/2$, \dots}}{
+    \fill[blue!25] (0,\y) rectangle (\w,\y+0.27);
+    \node[right] at (4.2,\y+0.135) {\t};
+  }
+\end{tikzpicture}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Lemma 4.5 and Theorem 4.6: all levels together cost $O(\D)$}
+\label{thm46}
+\begin{block}{Lemma 4.5}
+For $0 < i \le \lstar\D$ and a constant $c \ge 2$:
+\vspace{-4pt}
+\[
+  \tau(i,\D) \;\le\; i \;+\; i\cdot c\,\D^{\varepsilon} \;+\; c\sum_{j=0}^{i}\frac{\D}{2^j}
+             \;+\; c\sum_{j=0}^{i-1}\ilog{j}\D \;+\; c\,(\D+1)\,\ilog{i}\D .
+\]
+\end{block}
+\textbf{Where the terms come from:}
+\begin{center}
+\renewcommand{\arraystretch}{1.1}
+\footnotesize
+\begin{tabular}{ll}
+\hline
+Term & Source \\
+\hline
+$i$ & one round of Theorem 4.3 per level \\
+$i\cdot c\,\D^{\varepsilon}$ & one \DefC{} per level \\
+$c\sum_{j\le i}\D/2^j$ & the merges inside the recursion (geometric) \\
+$c\sum_{j<i}\ilog{j}\D$ & rounding \\
+$c\,(\D+1)\,\ilog{i}\D$ & the merge of the top level \\
+\hline
+\end{tabular}
+\end{center}
+\vfill
+\begin{block}{Theorem 4.6}
+One SV call, then \DC{} with $i = \lstar\D$: \ $O(\D) + \tfrac12\lstar n$ rounds.
+\end{block}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Consequences}
+\begin{center}
+\renewcommand{\arraystretch}{1.6}
+\footnotesize
+\begin{tabular}{p{0.35\textwidth}p{0.5\textwidth}}
+\hline
+Result & Bound \\
+\hline
+Maximal independent set
+  & $O(\D) + \tfrac12\lstar n$ rounds \\
+More colors, fewer rounds \newline (Thm 4.7, $1 < t \le \D^{1/4}$)
+  & $O(\D\cdot t)$ colors in $O(\D/t) + \tfrac12\lstar n$ rounds \\
+The same for larger $t$ \newline (Cor.\ 4.9, $t \le \D^{1-\varepsilon}$)
+  & $O(\D\cdot t)$ colors in $O(\D/t + \lstar n)$ rounds \\
+Arboricity $a$ \newline (Cor.\ 4.10)
+  & $O(a\cdot t)$ colors in $O(\frac{a}{t}\log n + a)$ rounds; \ MIS in $O(a\sqrt{\log n})$ \\
+\hline
+\end{tabular}
+\end{center}
+\vfill
+Theorem 4.7: one split with $p = t$, $q = \D^{3/4}$, then \DC{} in every class, and \alert{no merge}.
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}{Summary: what Section 4 delivers}
+\begin{center}
+\renewcommand{\arraystretch}{1.5}
+\footnotesize
+\begin{tabular}{p{0.35\textwidth}p{0.4\textwidth}}
+\hline
+Result & Rounds \\
+\hline
+\KW{} algorithm (before) & $O(\D\log\D + \lstar n)$ \\
+Algorithm J (Cor.\ 4.1) & $O(\D\log\log\D + \lstar n)$ \\
+$A_k$ (Thm.\ 4.2) & $O(\D\cdot\ilog{k}\D + \lstar n)$ \\
+\textbf{\DC} (Thm.\ 4.6) & $O(\D) + \tfrac12\lstar n$ \\
+MIS & $O(\D) + \tfrac12\lstar n$ \\
+\hline
+\end{tabular}
+\end{center}
+\vfill
+\begin{block}{One idea throughout}
+\alert{Split} into pieces of small degree, color them in parallel, \alert{merge} the palettes.
+\end{block}
+\end{frame}
+
+% ------------------------------------------------------------
+\begin{frame}
+\vfill
+\begin{center}
+\Large Thank you!
+\end{center}
+\vfill
+\end{frame}
+
+
+\end{document}
